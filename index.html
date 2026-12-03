@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Heart Vote Real-time (1h Cooldown)</title>
+  <title>Heart Vote Real-time (Unlimited)</title>
   <style>
     :root {
       --bg: #140b1e;
@@ -63,29 +63,6 @@
       max-width: 1120px;
       margin: 0 auto;
       padding: 24px;
-    }
-
-    .cooldown-banner {
-      background: rgba(255, 77, 141, 0.14);
-      border: 1px solid rgba(255, 133, 179, 0.45);
-      color: #ffd6e6;
-      padding: 14px 18px;
-      border-radius: 14px;
-      margin-bottom: 20px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .timer-badge {
-      font-variant-numeric: tabular-nums;
-      background: #3b174d;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-weight: 800;
-      color: #ff9ec4;
     }
 
     .grid {
@@ -158,12 +135,7 @@
     }
 
     .heart-btn:hover:not(:disabled) { transform: scale(1.02); }
-    .heart-btn:active:not(:disabled) { transform: scale(0.98); }
-    .heart-btn:disabled {
-      background: #3e2c52;
-      color: #a393b5;
-      cursor: not-allowed;
-    }
+    .heart-btn:active:not(:disabled) { transform: scale(0.96); }
 
     /* บาร์โหวต Real-time */
     .board-top {
@@ -224,13 +196,6 @@
 
   <!-- หน้าโหวตหัวใจ -->
   <main id="voteSection" class="container">
-    <div id="cooldownBox" class="cooldown-banner hidden">
-      <div>
-        <strong>⏳ คุณโหวตไปแล้ว!</strong> โหวตซ้ำได้อีกครั้งเมื่อครบ 1 ชั่วโมง
-      </div>
-      <div class="timer-badge" id="countdownText">01:00:00</div>
-    </div>
-
     <div id="contestantGrid" class="grid"></div>
   </main>
 
@@ -291,10 +256,6 @@
       }
     ];
 
-    const COOLDOWN_MS = 60 * 60 * 1000; // 1 ชั่วโมง
-    const COOLDOWN_UNTIL_KEY = "heart_vote_cooldown_until_v1";
-    const LAST_VOTED_ID_KEY = "heart_vote_last_id_v1";
-
     const app = initializeApp(firebaseConfig);
     if (location.protocol !== "file:") {
       getAnalytics(app);
@@ -317,37 +278,10 @@
       document.getElementById("btnBoardTab").classList.toggle("active", !isVote);
     };
 
-    function getRemainingCooldownMs() {
-      const until = Number(localStorage.getItem(COOLDOWN_UNTIL_KEY) || 0);
-      const rem = until - Date.now();
-      return rem > 0 ? rem : 0;
-    }
-
-    function formatHMS(ms) {
-      const totalSec = Math.ceil(ms / 1000);
-      const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
-      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
-      const s = String(totalSec % 60).padStart(2, "0");
-      return `${h}:${m}:${s}`;
-    }
-
     function renderVoteCards() {
-      const remMs = getRemainingCooldownMs();
-      const isCoolingDown = remMs > 0;
-      const lastVotedId = localStorage.getItem(LAST_VOTED_ID_KEY);
-
-      const box = document.getElementById("cooldownBox");
-      box.classList.toggle("hidden", !isCoolingDown);
-      if (isCoolingDown) {
-        document.getElementById("countdownText").textContent = formatHMS(remMs);
-      }
-
       const grid = document.getElementById("contestantGrid");
       grid.innerHTML = contestants.map(c => {
         const hearts = currentVotes[c.id] || 0;
-        const btnText = isCoolingDown
-          ? (lastVotedId === c.id ? "ให้หัวใจไปแล้ว 💖" : "รอครบ 1 ชม.")
-          : "ให้หัวใจ 💖";
 
         return `
           <div class="card">
@@ -359,8 +293,8 @@
               </div>
               <div class="name">${c.name}</div>
               <div class="outfit">${c.outfit}</div>
-              <button class="heart-btn" ${isCoolingDown ? "disabled" : ""} onclick="giveHeart('${c.id}')">
-                ${btnText}
+              <button class="heart-btn" onclick="giveHeart('${c.id}')">
+                ให้หัวใจ 💖
               </button>
             </div>
           </div>
@@ -369,14 +303,9 @@
     }
 
     window.giveHeart = async function(contestantId) {
-      if (getRemainingCooldownMs() > 0) return;
-
       const targetRef = ref(db, `votes/${contestantId}`);
       try {
         await runTransaction(targetRef, (val) => (val || 0) + 1);
-        localStorage.setItem(COOLDOWN_UNTIL_KEY, String(Date.now() + COOLDOWN_MS));
-        localStorage.setItem(LAST_VOTED_ID_KEY, contestantId);
-        renderVoteCards();
       } catch (err) {
         alert("ส่งหัวใจไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
         console.error(err);
@@ -412,10 +341,6 @@
       }).join("");
     }
 
-    setInterval(() => {
-      renderVoteCards();
-    }, 1000);
-
     onValue(votesRef, (snapshot) => {
       currentVotes = snapshot.val() || {};
       renderVoteCards();
@@ -426,3 +351,10 @@
   </script>
 </body>
 </html>
+```[cite: 2]
+
+### ข้อควรระวังเมื่อเปิดโหวตแบบไม่จำกัด
+* **Firebase Realtime Database Rules:** เมื่อเปิดโหวตแบบไม่จำกัด พนักงานหลายคนอาจกดปุ่มพร้อมกันถี่ๆ ให้ตรวจสอบใน Firebase Console ว่าแท็บ **Rules** เปิด `.read` และ `.write` เป็น `true` และไม่ได้ตั้ง Rate Limit หรือเงื่อนไขที่บล็อกการเขียนข้อมูลถี่เกินไป[cite: 2]
+* **การนับคะแนนในงาน:** หากต้องการให้แต่ละคนโหวตได้ไม่จำกัดเฉพาะช่วงเวลาที่กำหนด สามารถตั้งกติกาเพิ่มเติมหรือรีเซ็ตค่า `votes` ใน Firebase ให้เป็น `0` ก่อนเริ่มงานจริงได้ครับ[cite: 2]
+
+ต้องการให้ช่วยปรับส่วนไหนเพิ่มเติมอีกไหมครับ เช่น เพิ่มเอฟเฟกต์หัวใจเด้งตอนกดรัวๆ หรือเพิ่มปุ่ม/วิธีรีเซ็ตคะแนน[cite: 2]
