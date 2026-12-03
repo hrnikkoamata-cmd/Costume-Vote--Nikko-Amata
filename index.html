@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heart Vote Real-time (1h Cooldown)</title>
+  <style>
+    :root {
+      --bg: #140b1e;
+      --card: #231434;
+      --card-border: rgba(255, 255, 255, 0.09);
+      --pink: #ff4d8d;
+      --pink-2: #ff85b3;
+      --text: #fff7fb;
+      --muted: #c4b5d4;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #2a1242, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 24px;
+      background: rgba(20, 11, 30, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--card-border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .title { font-size: 1.2rem; font-weight: 800; }
+
+    .nav-tabs { display: flex; gap: 8px; }
+
+    .tab-btn {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--card-border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--pink), #ff2e63);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .cooldown-banner {
+      background: rgba(255, 77, 141, 0.14);
+      border: 1px solid rgba(255, 133, 179, 0.45);
+      color: #ffd6e6;
+      padding: 14px 18px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .timer-badge {
+      font-variant-numeric: tabular-nums;
+      background: #3b174d;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      color: #ff9ec4;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--card-border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+
+    .card img {
+      width: 100%;
+      height: 205px;
+      object-fit: cover;
+      background: #35204d;
+    }
+
+    .card-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .tag-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: rgba(255, 77, 141, 0.2);
+      color: var(--pink-2);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .hearts-count {
+      font-weight: 800;
+      color: #ff9ec4;
+      font-size: 0.95rem;
+    }
+
+    .name { font-size: 1.1rem; font-weight: 800; }
+    .outfit { color: var(--muted); font-size: 0.9rem; margin-bottom: 6px; }
+
+    .heart-btn {
+      margin-top: auto;
+      padding: 12px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--pink), #e11d48);
+      color: #fff;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+
+    .heart-btn:hover:not(:disabled) { transform: scale(1.02); }
+    .heart-btn:active:not(:disabled) { transform: scale(0.98); }
+    .heart-btn:disabled {
+      background: #3e2c52;
+      color: #a393b5;
+      cursor: not-allowed;
+    }
+
+    /* บาร์โหวต Real-time */
+    .board-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .bar-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 14px;
+    }
+
+    .bar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      font-weight: 800;
+      font-size: 1.08rem;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 22px;
+      background: #12091c;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff2e63, #ff7eb3, #ffc2d9);
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">💖 Heart Vote Real-time</div>
+    <div class="nav-tabs">
+      <button id="btnVoteTab" class="tab-btn active" onclick="switchTab('vote')">โหวตหัวใจ</button>
+      <button id="btnBoardTab" class="tab-btn" onclick="switchTab('board')">บาร์คะแนนสด</button>
+    </div>
+  </header>
+
+  <!-- หน้าโหวตหัวใจ -->
+  <main id="voteSection" class="container">
+    <div id="cooldownBox" class="cooldown-banner hidden">
+      <div>
+        <strong>⏳ คุณโหวตไปแล้ว!</strong> โหวตซ้ำได้อีกครั้งเมื่อครบ 1 ชั่วโมง
+      </div>
+      <div class="timer-badge" id="countdownText">01:00:00</div>
+    </div>
+
+    <div id="contestantGrid" class="grid"></div>
+  </main>
+
+  <!-- หน้าบาร์คะแนน Real-time -->
+  <section id="boardSection" class="container hidden">
+    <div class="board-top">
+      <h2>🏆 อันดับคนได้หัวใจมากที่สุด (Real-time)</h2>
+      <div id="totalHeartsText" style="color: var(--muted);">หัวใจรวมทั้งหมด: 0 💖</div>
+    </div>
+    <div id="leaderboardBars"></div>
+  </section>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
+    import { getDatabase, ref, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBqizJ1DTk1psQDPpsDRTb4P-xqnLej9YU",
+      authDomain: "costume-voting-a41b1.firebaseapp.com",
+      databaseURL: "https://costume-voting-a41b1-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "costume-voting-a41b1",
+      storageBucket: "costume-voting-a41b1.firebasestorage.app",
+      messagingSenderId: "69261204827",
+      appId: "1:69261204827:web:f5053a37b7778e7a4ece7e",
+      measurementId: "G-PRFJM7E4R0"
+    };
+
+    // แก้ไขรายชื่อและรูปชุดผู้เข้าประกวดตรงนี้
+    const contestants = [
+      {
+        id: "c1",
+        number: "เบอร์ 01",
+        name: "คุณเมย์ (บัญชี)",
+        outfit: "ธีม: Neon Cyber",
+        image: "https://placehold.co/400x300/35204d/fff7fb?text=No.+01"
+      },
+      {
+        id: "c2",
+        number: "เบอร์ 02",
+        name: "คุณบอส (ไอที)",
+        outfit: "ธีม: Back to School",
+        image: "https://placehold.co/400x300/35204d/fff7fb?text=No.+02"
+      },
+      {
+        id: "c3",
+        number: "เบอร์ 03",
+        name: "คุณแอน (บุคคล)",
+        outfit: "ธีม: Disney",
+        image: "https://placehold.co/400x300/35204d/fff7fb?text=No.+03"
+      },
+      {
+        id: "c4",
+        number: "เบอร์ 04",
+        name: "คุณต้น (ขาย)",
+        outfit: "ธีม: Pajamas",
+        image: "https://placehold.co/400x300/35204d/fff7fb?text=No.+04"
+      }
+    ];
+
+    const COOLDOWN_MS = 60 * 60 * 1000; // 1 ชั่วโมง
+    const COOLDOWN_UNTIL_KEY = "heart_vote_cooldown_until_v1";
+    const LAST_VOTED_ID_KEY = "heart_vote_last_id_v1";
+
+    const app = initializeApp(firebaseConfig);
+    if (location.protocol !== "file:") {
+      getAnalytics(app);
+    }
+    const db = getDatabase(app);
+    const votesRef = ref(db, "votes");
+
+    let currentVotes = {};
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "board") {
+      switchTab("board");
+    }
+
+    window.switchTab = function(tab) {
+      const isVote = tab === "vote";
+      document.getElementById("voteSection").classList.toggle("hidden", !isVote);
+      document.getElementById("boardSection").classList.toggle("hidden", isVote);
+      document.getElementById("btnVoteTab").classList.toggle("active", isVote);
+      document.getElementById("btnBoardTab").classList.toggle("active", !isVote);
+    };
+
+    function getRemainingCooldownMs() {
+      const until = Number(localStorage.getItem(COOLDOWN_UNTIL_KEY) || 0);
+      const rem = until - Date.now();
+      return rem > 0 ? rem : 0;
+    }
+
+    function formatHMS(ms) {
+      const totalSec = Math.ceil(ms / 1000);
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+      const s = String(totalSec % 60).padStart(2, "0");
+      return `${h}:${m}:${s}`;
+    }
+
+    function renderVoteCards() {
+      const remMs = getRemainingCooldownMs();
+      const isCoolingDown = remMs > 0;
+      const lastVotedId = localStorage.getItem(LAST_VOTED_ID_KEY);
+
+      const box = document.getElementById("cooldownBox");
+      box.classList.toggle("hidden", !isCoolingDown);
+      if (isCoolingDown) {
+        document.getElementById("countdownText").textContent = formatHMS(remMs);
+      }
+
+      const grid = document.getElementById("contestantGrid");
+      grid.innerHTML = contestants.map(c => {
+        const hearts = currentVotes[c.id] || 0;
+        const btnText = isCoolingDown
+          ? (lastVotedId === c.id ? "ให้หัวใจไปแล้ว 💖" : "รอครบ 1 ชม.")
+          : "ให้หัวใจ 💖";
+
+        return `
+          <div class="card">
+            <img src="${c.image}" alt="${c.name}" />
+            <div class="card-body">
+              <div class="tag-row">
+                <span class="badge">${c.number}</span>
+                <span class="hearts-count">💖 ${hearts}</span>
+              </div>
+              <div class="name">${c.name}</div>
+              <div class="outfit">${c.outfit}</div>
+              <button class="heart-btn" ${isCoolingDown ? "disabled" : ""} onclick="giveHeart('${c.id}')">
+                ${btnText}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.giveHeart = async function(contestantId) {
+      if (getRemainingCooldownMs() > 0) return;
+
+      const targetRef = ref(db, `votes/${contestantId}`);
+      try {
+        await runTransaction(targetRef, (val) => (val || 0) + 1);
+        localStorage.setItem(COOLDOWN_UNTIL_KEY, String(Date.now() + COOLDOWN_MS));
+        localStorage.setItem(LAST_VOTED_ID_KEY, contestantId);
+        renderVoteCards();
+      } catch (err) {
+        alert("ส่งหัวใจไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+        console.error(err);
+      }
+    };
+
+    function renderLeaderboardBars() {
+      const totalHearts = contestants.reduce((sum, c) => sum + (currentVotes[c.id] || 0), 0);
+      document.getElementById("totalHeartsText").textContent = `หัวใจรวมทั้งหมด: ${totalHearts} 💖`;
+
+      const ranked = [...contestants]
+        .map(c => ({ ...c, hearts: currentVotes[c.id] || 0 }))
+        .sort((a, b) => b.hearts - a.hearts);
+
+      const topHearts = ranked[0]?.hearts || 0;
+      const container = document.getElementById("leaderboardBars");
+
+      container.innerHTML = ranked.map((item, idx) => {
+        const pct = topHearts > 0 ? Math.round((item.hearts / topHearts) * 100) : 0;
+        const rankLabel = idx === 0 && item.hearts > 0 ? "👑 อันดับ 1" : `อันดับ #${idx + 1}`;
+
+        return `
+          <div class="bar-card">
+            <div class="bar-header">
+              <span>${rankLabel} · ${item.number} ${item.name}</span>
+              <span>💖 ${item.hearts}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    setInterval(() => {
+      renderVoteCards();
+    }, 1000);
+
+    onValue(votesRef, (snapshot) => {
+      currentVotes = snapshot.val() || {};
+      renderVoteCards();
+      renderLeaderboardBars();
+    });
+
+    renderVoteCards();
+  </script>
+</body>
+</html>
