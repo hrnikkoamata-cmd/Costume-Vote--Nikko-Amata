@@ -66,6 +66,48 @@
       padding: 24px;
     }
 
+    /* กล่องแสดงเวลานับถอยหลัง */
+    .timer-banner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: rgba(35, 20, 52, 0.9);
+      border: 1px solid rgba(255, 77, 141, 0.35);
+      border-radius: 16px;
+      padding: 14px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .timer-banner.closed {
+      border-color: rgba(255, 107, 107, 0.45);
+      background: rgba(45, 16, 36, 0.85);
+    }
+
+    .timer-status {
+      font-weight: 800;
+      font-size: 1rem;
+      color: #ffc2dc;
+    }
+
+    .timer-banner.closed .timer-status {
+      color: #ff9eb5;
+    }
+
+    .timer-clock {
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #ff7eb3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .timer-banner.closed .timer-clock {
+      color: #ff6b8b;
+    }
+
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
@@ -141,13 +183,19 @@
       cursor: pointer;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.1s ease, filter 0.15s ease;
+      transition: transform 0.1s ease, filter 0.15s ease, opacity 0.2s ease;
     }
 
-    .heart-btn:hover { filter: brightness(1.07); }
-    .heart-btn:active,
+    .heart-btn:hover:not(:disabled) { filter: brightness(1.07); }
+    .heart-btn:active:not(:disabled),
     .heart-btn.bouncing {
       transform: scale(0.92);
+    }
+
+    .heart-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      filter: grayscale(0.45);
     }
 
     /* เอฟเฟกต์หัวใจลอยตอนกด */
@@ -256,6 +304,10 @@
 
   <!-- หน้าโหวตหัวใจ -->
   <main id="voteSection" class="container">
+    <div id="timerBanner" class="timer-banner closed">
+      <div id="voteStatusText" class="timer-status">⏳ กำลังตรวจสอบเวลาปิดโหวต...</div>
+      <div id="voteCountdownText" class="timer-clock">00:00:00</div>
+    </div>
     <div id="contestantGrid" class="grid"></div>
   </main>
 
@@ -317,8 +369,8 @@
         outfit: "ธีม: Pajamas",
         image: "image/c4.jpg"
       },
-    {
-          id: "c5",
+      {
+        id: "c5",
         number: "เบอร์ 05",
         name: "คุณมาย (ขาย)",
         outfit: "ธีม: Pajamas",
@@ -334,8 +386,12 @@
     }
     const db = getDatabase(app);
     const votesRef = ref(db, "votes");
+    const endTimeRef = ref(db, "endTime");
 
     let currentVotes = {};
+    let currentEndTime = null;
+    let isVotingOpen = false;
+    let countdownTimerId = null;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("admin") === ADMIN_RESET_KEY) {
@@ -352,6 +408,56 @@
       document.getElementById("btnVoteTab").classList.toggle("active", isVote);
       document.getElementById("btnBoardTab").classList.toggle("active", !isVote);
     };
+
+    function formatClock(ms) {
+      const safeMs = Math.max(0, ms);
+      const totalSec = Math.floor(safeMs / 1000);
+      const hrs = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+      const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+      const secs = String(totalSec % 60).padStart(2, "0");
+      return `${hrs}:${mins}:${secs}`;
+    }
+
+    function applyVoteButtonLockState() {
+      const buttons = document.querySelectorAll(".heart-btn");
+      buttons.forEach((btn) => {
+        btn.disabled = !isVotingOpen;
+        btn.textContent = isVotingOpen ? "ให้หัวใจ 💖" : "ปิดรับโหวตแล้ว";
+      });
+    }
+
+    function updateCountdownDisplay() {
+      const bannerEl = document.getElementById("timerBanner");
+      const statusEl = document.getElementById("voteStatusText");
+      const clockEl = document.getElementById("voteCountdownText");
+
+      const hasValidEndTime = typeof currentEndTime === "number" && !Number.isNaN(currentEndTime) && currentEndTime > 0;
+      const remaining = hasValidEndTime ? currentEndTime - Date.now() : 0;
+
+      if (!hasValidEndTime || remaining <= 0) {
+        isVotingOpen = false;
+        if (clockEl) clockEl.textContent = "00:00:00";
+        if (statusEl) {
+          statusEl.textContent = currentEndTime === 1 || !hasValidEndTime
+            ? "⛔ ยังไม่ได้ตั้งเวลาเริ่มรอบโหวต หรือปิดรับโหวตแล้ว"
+            : "⛔ สิ้นสุดเวลาโหวตแล้ว";
+        }
+        if (bannerEl) bannerEl.classList.add("closed");
+        applyVoteButtonLockState();
+
+        if (countdownTimerId) {
+          clearInterval(countdownTimerId);
+          countdownTimerId = null;
+        }
+        return;
+      }
+
+      isVotingOpen = true;
+      if (clockEl) clockEl.textContent = formatClock(remaining);
+      if (statusEl) statusEl.textContent = "🟢 กำลังเปิดโหวต — เหลือเวลาอีก";
+      if (bannerEl) bannerEl.classList.remove("closed");
+      applyVoteButtonLockState();
+    }
 
     function spawnFloatingHearts(btnEl) {
       if (!btnEl) return;
@@ -411,8 +517,8 @@
               </div>
               <div class="name">${c.name}</div>
               <div class="outfit">${c.outfit}</div>
-              <button class="heart-btn" onclick="giveHeart('${c.id}', this)">
-                ให้หัวใจ 💖
+              <button class="heart-btn" ${isVotingOpen ? "" : "disabled"} onclick="giveHeart('${c.id}', this)">
+                ${isVotingOpen ? "ให้หัวใจ 💖" : "ปิดรับโหวตแล้ว"}
               </button>
             </div>
           </div>
@@ -421,6 +527,12 @@
     }
 
     window.giveHeart = async function(contestantId, btnEl) {
+      updateCountdownDisplay();
+      if (!isVotingOpen) {
+        alert("สิ้นสุดเวลาโหวตแล้วครับ");
+        return;
+      }
+
       spawnFloatingHearts(btnEl);
       pulseScoreBadge(contestantId);
 
@@ -479,6 +591,22 @@
         `;
       }).join("");
     }
+
+    onValue(endTimeRef, (snapshot) => {
+      const rawVal = snapshot.val();
+      currentEndTime = rawVal === null || rawVal === undefined ? null : Number(rawVal);
+
+      if (countdownTimerId) {
+        clearInterval(countdownTimerId);
+        countdownTimerId = null;
+      }
+
+      updateCountdownDisplay();
+
+      if (typeof currentEndTime === "number" && !Number.isNaN(currentEndTime) && currentEndTime > Date.now()) {
+        countdownTimerId = setInterval(updateCountdownDisplay, 1000);
+      }
+    });
 
     onValue(votesRef, (snapshot) => {
       currentVotes = snapshot.val() || {};
